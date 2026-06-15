@@ -1,0 +1,36 @@
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# ── Node / frontend ──
+node_modules/
+dist/
+*.tsbuildinfo
+
+# ── Secrets / local config ──
+# Keep .env.example tracked; never commit the real .env (DB password, etc.)
+.env
+.env.local
+
+# ── Logs ──
+*.log
+
+# ── Browser test profiles / screenshot scratch ──
+_e2eprofile/
+_proveprofile/
+
+# ── Editor / tooling local config ──
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/settings.local.json

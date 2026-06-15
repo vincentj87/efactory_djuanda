@@ -1,0 +1,68 @@
+<MTConnectStreams xmlns:m="urn:mtconnect.org:MTConnectStreams:2.0" xmlns="urn:mtconnect.org:MTConnectStreams:2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:mtconnect.org:MTConnectStreams:2.0 /schemas/MTConnectStreams_2.0.xsd">
+  <Header creationTime="2026-06-12T09:04:58Z" sender="DESKTOP-SKNCBMI" instanceId="1781252692" version="2.0.0.12" deviceModelChangeTime="2026-06-12T08:24:52.134523Z" bufferSize="131072" nextSequence="907" firstSequence="1" lastSequence="906" />
+  <Streams>
+    <DeviceStream name="Local Device" uuid="a0579ab2-d866-4768-b74e-8b6661d92814">
+      <ComponentStream component="Device" name="Local Device" componentId="LocalDeviceId">
+        <Events>
+          <AssetCountDataSet count="0" dataItemId="LocalDeviceId_asset_count" sequence="37" timestamp="2026-06-12T08:24:52.136546Z">UNAVAILABLE</AssetCountDataSet>
+          <AssetChanged assetType="UNAVAILABLE" dataItemId="asset_chg" sequence="15" timestamp="2026-06-12T08:24:52.136444Z">UNAVAILABLE</AssetChanged>
+          <AssetRemoved assetType="UNAVAILABLE" dataItemId="asset_rem" sequence="16" timestamp="2026-06-12T08:24:52.136471Z">UNAVAILABLE</AssetRemoved>
+          <Availability dataItemId="dev_avail" sequence="43" timestamp="2026-06-12T08:24:52.137014Z">AVAILABLE</Availability>
+        </Events>
+      </ComponentStream>
+      <ComponentStream component="Controller" name="Mitutoyo CMM Software" componentId="MitutoyoSoftwareApp">
+        <Samples>
+          <Temperature dataItemId="TEMPERATURE" name="current part temperature" sequence="897" subType="ACTUAL" timestamp="2026-06-12T09:04:11.723925Z">22.565</Temperature>
+          <PathPosition dataItemId="WORKOFFSET_XYZ_AXIS" name="current position" sequence="17" subType="ACTUAL" timestamp="2026-06-12T08:24:52.136474Z">UNAVAILABLE</PathPosition>
+        </Samples>
+        <Events>
+          <PartCount dataItemId="CharacteristicsAll" name="total number of characteristics" sequence="900" subType="ALL" timestamp="2026-06-12T09:04:13.847579Z">2</PartCount>
+          <PartCount dataItemId="CharacteristicsInTolerance" name="number of characteristics in tolerance" sequence="901" subType="GOOD" timestamp="2026-06-12T09:04:13.847579Z">2</PartCount>
+          <PartCount dataItemId="CharacteristicsOutOfTolerance" name="number of characteristics out of tolerance" sequence="846" subType="BAD" timestamp="2026-06-12T08:58:17.114776Z">0</PartCount>
+          <ControllerMode dataItemId="ControllerMode" name="controller mode" sequence="887" timestamp="2026-06-12T09:03:20.765859Z">AUTOMATIC</ControllerMode>
+          <ProcessTime dataItemId="EndMeasurementTime" name="actual measurement end time" sequence="819" subType="COMPLETE" timestamp="2026-06-12T08:54:55.149622Z">2026-06-12T08:54:55.0000000Z</ProcessTime>
+          <Message dataItemId="ErrorText" name="error details" sequence="796" timestamp="2026-06-12T08:54:01.061143Z" />
+          <ProcessTime dataItemId="ExpectedEndMeasurementTime" name="expected measurement end time" sequence="891" subType="TARGET_COMPLETION" timestamp="2026-06-12T09:03:20.767876Z">1970-01-01T00:00:00.0000000Z</ProcessTime>
+          <FunctionalMode dataItemId="FunctionalMode" name="functional mode" sequence="669" timestamp="2026-06-12T08:48:02.069922Z">PRODUCTION</FunctionalMode>
+          <Program dataItemId="MachineControllerProgram" name="part program name" sequence="889" timestamp="2026-06-12T09:03:20.765859Z">4 AXIS BLADE NG - 1</Program>
+          <PartKindId dataItemId="MachinePart" name="part name" sequence="888" subType="PART_NAME" timestamp="2026-06-12T09:03:20.765859Z">4 AXIS BLADE NG - 1</PartKindId>
+          <PartId dataItemId="MachinePartId" name="part id" sequence="28" timestamp="2026-06-12T08:24:52.136518Z">UNAVAILABLE</PartId>
+          <PartKindId dataItemId="MachinePartNumber" name="part number" sequence="30" subType="PART_NUMBER" timestamp="2026-06-12T08:24:52.136524Z">UNAVAILABLE</PartKindId>
+          <PartUniqueId dataItemId="MachinePartSerialNumber" name="part serial number" sequence="101" subType="SERIAL_NUMBER" timestamp="2026-06-12T08:28:47.361617Z">012340</PartUniqueId>
+          <Execution dataItemId="MachineState" name="status" sequence="886" timestamp="2026-06-12T09:03:20.765859Z">ACTIVE</Execution>
+          <PartCount dataItemId="PlannedRepetition" name="number of planned repetition" sequence="454" subType="TARGET" timestamp="2026-06-12T08:33:06.497999Z">UNAVAILABLE</PartCount>
+          <PartCount dataItemId="RemainingRepetition" name="number of remaining repetition" sequence="435" subType="REMAINING" timestamp="2026-06-12T08:32:56.307928Z">0</PartCount>
+          <ProcessTime dataItemId="StartMeasurementTime" name="measurement start time" sequence="890" subType="START" timestamp="2026-06-12T09:03:20.767876Z">2026-06-12T09:03:20.0000000Z</ProcessTime>
+        </Events>
+        <Condition>
+          <Normal dataItemId="StatusCondMotionProgram" name="status motion program" sequence="797" timestamp="2026-06-12T08:54:01.061143Z" type="MOTION_PROGRAM" />
+        </Condition>
+      </ComponentStream>
+    </DeviceStream>
+    <DeviceStream name="Agent" uuid="03738ede-0650-58f4-a5f2-605280b677fa">
+      <ComponentStream component="Adapter" name="127.0.0.1:7878" componentId="_1b99d6086a">
+        <Samples>
+          <AssetUpdateRate dataItemId="_1b99d6086a_asset_update_rate" sequence="11" statistic="AVERAGE" timestamp="2026-06-12T08:24:52.136392Z">UNAVAILABLE</AssetUpdateRate>
+          <ObservationUpdateRate dataItemId="_1b99d6086a_observation_update_rate" duration="10" sequence="906" statistic="AVERAGE" timestamp="2026-06-12T09:04:54.191843Z">0</ObservationUpdateRate>
+        </Samples>
+        <Events>
+          <AdapterSoftwareVersion dataItemId="_1b99d6086a_adapter_software_version" sequence="12" timestamp="2026-06-12T08:24:52.136398Z">UNAVAILABLE</AdapterSoftwareVersion>
+          <AdapterURI dataItemId="_1b99d6086a_adapter_uri" sequence="1" timestamp="2026-06-12T08:24:52.136347Z">_127.0.0.1_7878</AdapterURI>
+          <ConnectionStatus dataItemId="_1b99d6086a_connection_status" sequence="42" timestamp="2026-06-12T08:24:52.136881Z">ESTABLISHED</ConnectionStatus>
+          <MTConnectVersion dataItemId="_1b99d6086a_mtconnect_version" sequence="13" timestamp="2026-06-12T08:24:52.136401Z">UNAVAILABLE</MTConnectVersion>
+        </Events>
+      </ComponentStream>
+      <ComponentStream component="Agent" name="Agent" componentId="agent_03738ede">
+        <Events>
+          <AssetChanged assetType="UNAVAILABLE" dataItemId="agent_03738ede_asset_chg" sequence="7" timestamp="2026-06-12T08:24:52.136375Z">UNAVAILABLE</AssetChanged>
+          <AssetCountDataSet count="0" dataItemId="agent_03738ede_asset_count" sequence="8" timestamp="2026-06-12T08:24:52.136378Z">UNAVAILABLE</AssetCountDataSet>
+          <AssetRemoved assetType="UNAVAILABLE" dataItemId="agent_03738ede_asset_rem" sequence="6" timestamp="2026-06-12T08:24:52.13637Z">UNAVAILABLE</AssetRemoved>
+          <Availability dataItemId="agent_avail" sequence="40" timestamp="2026-06-12T08:24:52.136577Z">AVAILABLE</Availability>
+          <DeviceAdded dataItemId="device_added" sequence="39" timestamp="2026-06-12T08:24:52.136574Z">a0579ab2-d866-4768-b74e-8b6661d92814</DeviceAdded>
+          <DeviceChanged dataItemId="device_changed" sequence="5" timestamp="2026-06-12T08:24:52.136368Z">UNAVAILABLE</DeviceChanged>
+          <DeviceRemoved dataItemId="device_removed" sequence="4" timestamp="2026-06-12T08:24:52.136365Z">UNAVAILABLE</DeviceRemoved>
+        </Events>
+      </ComponentStream>
+    </DeviceStream>
+  </Streams>
+</MTConnectStreams>

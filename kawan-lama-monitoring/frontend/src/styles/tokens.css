@@ -1,0 +1,40 @@
+/* Design tokens — ported from ef-styles.css (README.md §Design tokens) */
+:root {
+  /* Brand */
+  --c-brand:        #E2231A;
+  --c-brand-deep:   #B81C14;
+
+  /* Surfaces */
+  --c-page-bg:      #0A0B0D;
+  --c-panel:        rgba(17,19,25,.92);
+  --c-inset:        #0D0F13;
+
+  /* Borders */
+  --c-border:       #23262E;
+  --c-border-soft:  #1B1E25;
+
+  /* Text */
+  --c-text:         #E9EBEF;
+  --c-text-sub:     #AEB4BE;
+  --c-text-muted:   #727883;
+
+  /* Status */
+  --c-green:        #34C36B;
+  --c-amber:        #E3A312;
+  --c-red:          #E2231A;
+
+  /* Accent */
+  --c-steel:        #5B8DEF;
+
+  /* Radii */
+  --r-card:         16px;
+  --r-tile:         10px;
+  --r-inset:        13px;
+
+  /* Shadow */
+  --shadow-panel:   0 18px 40px -28px rgba(0,0,0,.9);
+
+  /* Transitions */
+  --t-bar:          width .6s ease;
+  --t-stroke:       stroke-dashoffset .7s ease;
+}

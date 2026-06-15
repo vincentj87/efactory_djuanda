@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kawan Lama — Machine Detail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600;700&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="ef-styles.css" />
+</head>
+<body data-page="detail">
+<div id="stageWrap">
+  <div id="stage" data-screen-label="Machine Detail" data-density="regular">
+    <aside>
+      <div class="logo-area"><img src="assets/kawan-lama-logo-light-cropped.png" alt="Kawan Lama Solution" /></div>
+      <nav>
+        <a class="nav-i" href="Smart e-Factory Dashboard.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Dashboard</a>
+        <a class="nav-i" href="Machine List.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>Machine List</a>
+        <a class="nav-i" href="Energy Consumption.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Energy Consumption</a>
+        <span class="nav-i soft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a6 6 0 0 0-6 6c0 4-2 5-2 7h16c0-2-2-3-2-7a6 6 0 0 0-6-6z"/><path d="M10 21h4"/></svg>Alarm</span>
+        <span class="nav-i soft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 3h9l5 5v13H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Report</span>
+        <span class="nav-i soft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.6-2-3.4-2.3 1a7 7 0 0 0-1.7-1L16.5 3h-4l-.4 2.4a7 7 0 0 0-1.7 1l-2.3-1-2 3.4L5.1 11a7 7 0 0 0 0 2l-2 1.6 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.4 2.4h4l.4-2.4a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.6a7 7 0 0 0 .1-1z"/></svg>Settings</span>
+      </nav>
+      <div class="legend">
+        <div class="lt">Status Legend</div>
+        <div class="lrow"><span class="ldot run"></span>Running</div>
+        <div class="lrow"><span class="ldot sb"></span>Standby</div>
+        <div class="lrow"><span class="ldot off"></span>Off</div>
+      </div>
+    </aside>
+
+    <main>
+      <header>
+        <a class="md-back" href="Smart e-Factory Dashboard.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Back to Floor</a>
+        <div class="h-titles" style="margin-left:6px">
+          <h1>MACHINE <b>DETAIL</b></h1>
+          <div class="sub">Live equipment monitoring</div>
+        </div>
+        <div class="h-right">
+          <div class="clock"><div class="t" id="clock">10:24:30</div><div class="d" id="date">22 May 2025</div></div>
+          <div class="sysbox">
+            <span class="lab">System Status</span>
+            <span class="pill"><span class="pdot"></span>ONLINE</span>
+            <span class="wifi"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg></span>
+          </div>
+        </div>
+      </header>
+
+      <div id="content">
+        <div class="md-hero">
+          <div class="md-icon" id="md-icon"></div>
+          <div class="md-id">
+            <span class="md-name" id="md-name">Machine</span>
+            <div class="md-sub">
+              <span class="md-type" id="md-type">Type</span>
+              <span class="md-zone" id="md-zone">Zone</span>
+            </div>
+          </div>
+          <span class="md-badge run" id="md-status"><span class="bd"></span>Running</span>
+          <div class="md-tiles" id="md-tiles"></div>
+        </div>
+
+        <div class="md-body">
+          <section class="md-panel" id="md-primary"></section>
+          <section class="md-panel md-secondary" id="md-secondary"></section>
+        </div>
+      </div>
+
+      <footer>
+        <span><b>Smart e-Factory</b> &middot; Powered by Kawan Lama Solution</span>
+        <span class="dot-sep"></span>
+        <span>All data shown are real-time</span>
+        <span class="ft-r">Last Update <span class="num" id="ft-update">10:24:30</span></span>
+      </footer>
+    </main>
+  </div>
+</div>
+<script src="ef-sidebar.js"></script>
+<script src="ef-machine-detail.js"></script>
+</body>
+</html>

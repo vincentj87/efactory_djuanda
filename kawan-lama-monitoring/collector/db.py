@@ -1,0 +1,178 @@
+import json
+import os
+import re
+
+import asyncpg
+
+_pool: asyncpg.Pool | None = None
+
+
+async def get_pool() -> asyncpg.Pool:
+    global _pool
+    if _pool is None:
+        _pool = await asyncpg.create_pool(
+            os.environ["DATABASE_URL"],
+            server_settings={"search_path": "efactory,public"},
+        )
+    return _pool
+
+
+async def get_machine_id(slug: str) -> int | None:
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        "SELECT id FROM efactory.machines WHERE slug = $1", slug
+    )
+    return row["id"] if row else None
+
+
+async def write_machine_status(machine_id: int, status: str) -> None:
+    pool = await get_pool()
+    await pool.execute(
+        "INSERT INTO efactory.machine_status (machine_id, status) VALUES ($1, $2)",
+        machine_id, status,
+    )
+
+
+async def write_telemetry(machine_id: int, payload: dict) -> None:
+    pool = await get_pool()
+    await pool.execute(
+        "INSERT INTO efactory.telemetry (machine_id, payload) VALUES ($1, $2::jsonb)",
+        machine_id, json.dumps(payload),
+    )
+
+
+async def write_counts(
+    machine_id: int, ok: int, ng: int, part_no: str = "", program: str = "",
+) -> None:
+    """Record cumulative "today so far" OK/NG counts for ANY machine kind.
+
+    One row per change (latest row = current totals), into the normalized
+    `production_counts` table. `kind` and `total_count` are filled by the DB
+    (trg_counts_kind trigger / generated column), so every kind shares one
+    consistent shape. Kept 90 days (see db/schema.sql purge_old)."""
+    pool = await get_pool()
+    await pool.execute(
+        """INSERT INTO efactory.production_counts (machine_id, ok_count, ng_count, part_no, program)
+           VALUES ($1, $2, $3, $4, $5)""",
+        machine_id, max(0, ok), max(0, ng), part_no, program,
+    )
+
+
+async def write_quality(
+    machine_id: int, feat: str, nom: float, act: float,
+    tol_hi: float, tol_lo: float, part_no: str,
+) -> None:
+    result = "OK" if tol_lo <= act <= tol_hi else "NG"
+    pool = await get_pool()
+    await pool.execute(
+        """INSERT INTO efactory.quality_measurements
+           (machine_id, feature, nominal, actual, tol_hi, tol_lo, result, part_no)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)""",
+        machine_id, feat, nom, act, tol_hi, tol_lo, result, part_no,
+    )
+
+
+async def write_oee(
+    machine_id: int, availability: float, performance: float, quality: float,
+) -> None:
+    """Upsert the current-minute OEE interval for a machine.
+
+    One row per machine per minute (keyed on date_trunc('minute', now())); ticks
+    within the same minute overwrite it in place so the latest values stay live.
+    """
+    oee = availability * performance * quality
+    pool = await get_pool()
+    await pool.execute(
+        """INSERT INTO efactory.oee_intervals
+               (machine_id, interval_start, interval_end,
+                availability, performance, quality, oee)
+           VALUES ($1,
+                   date_trunc('minute', now()),
+                   date_trunc('minute', now()) + interval '1 minute',
+                   $2, $3, $4, $5)
+           ON CONFLICT (machine_id, interval_start) DO UPDATE SET
+               availability = EXCLUDED.availability,
+               performance  = EXCLUDED.performance,
+               quality      = EXCLUDED.quality,
+               oee          = EXCLUDED.oee,
+               interval_end = EXCLUDED.interval_end""",
+        machine_id,
+        round(availability, 4), round(performance, 4),
+        round(quality, 4), round(oee, 4),
+    )
+
+
+# ── native Mitsubishi-logger tables (public.loggingtable_* / public.oee_*) ──
+# Same naming as db/migrate_logging_tables.sql: table suffix from the slug
+# with non-alnum runs collapsed to '_', column prefix from the slug uppercased
+# with non-alnum dropped (mirrors loggingtable_vmc1160 / VMC1160_CYCLE_1).
+
+def _native_names(slug: str) -> tuple[str, str]:
+    suffix = re.sub(r"[^a-z0-9]+", "_", slug.lower()).strip("_")
+    prefix = re.sub(r"[^A-Z0-9]", "", slug.upper())
+    return suffix, prefix
+
+
+async def write_cnc_logging(
+    slug: str, *, prg_main: str, clock: str, date: str, spindle_speed: int,
+    cycle: str, auto_op: str, cutting: str, power_on: str,
+) -> None:
+    """One raw sample row in the native CNC logger format.
+
+    Counters (cycle/auto_op/cutting/power_on) are cumulative "H:MM:SS" strings,
+    exactly as the real logger writes them into loggingtable_vmc1160."""
+    suffix, p = _native_names(slug)
+    pool = await get_pool()
+    await pool.execute(
+        f'INSERT INTO public.loggingtable_{suffix} '
+        f'("TIME", "{p}_PrgMain_1", "{p}_TIME_1", "{p}_DATE_1", "{p}_SpindelSpeed_1", '
+        f'"{p}_CYCLE_1", "{p}_AUTO_OP_1", "{p}_CUTTING_1", "{p}_POWER_ON_1") '
+        "VALUES (now(), $1, $2, $3, $4, $5, $6, $7, $8)",
+        prg_main, clock, date, spindle_speed, cycle, auto_op, cutting, power_on,
+    )
+
+
+async def write_cmm_logging(
+    slug: str, *, execution: str, mode: str, func_mode: str, program: str,
+    part: str, serial: str, temperature: float, char_all: int, char_good: int,
+    char_bad: int, pass_rate: float, start_time: str, end_time: str, error: str,
+) -> None:
+    """One raw sample row in the native logger format for the MTConnect CMM —
+    one column per data item the Mitutoyo agent's /current stream publishes."""
+    suffix, p = _native_names(slug)
+    pool = await get_pool()
+    await pool.execute(
+        f'INSERT INTO public.loggingtable_{suffix} '
+        f'("TIME", "{p}_EXECUTION_1", "{p}_MODE_1", "{p}_FUNCMODE_1", "{p}_PROGRAM_1", '
+        f'"{p}_PART_1", "{p}_SERIAL_1", "{p}_TEMPERATURE_1", "{p}_CHAR_ALL_1", '
+        f'"{p}_CHAR_GOOD_1", "{p}_CHAR_BAD_1", "{p}_PASS_RATE_1", "{p}_START_TIME_1", '
+        f'"{p}_END_TIME_1", "{p}_ERROR_1") '
+        "VALUES (now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+        execution, mode, func_mode, program, part, serial, temperature,
+        char_all, char_good, char_bad, pass_rate, start_time, end_time, error,
+    )
+
+
+async def write_oee_native(
+    slug: str, availability: float, performance: float, quality: float,
+) -> None:
+    """Upsert the current-minute row of public.oee_<slug> (oee_vmc1160 shape)."""
+    suffix, _ = _native_names(slug)
+    pool = await get_pool()
+    await pool.execute(
+        f"INSERT INTO public.oee_{suffix} (time, availability, performance, quality, oee) "
+        "VALUES (date_trunc('minute', now()), $1, $2, $3, $4) "
+        "ON CONFLICT (time) DO UPDATE SET "
+        "availability = EXCLUDED.availability, performance = EXCLUDED.performance, "
+        "quality = EXCLUDED.quality, oee = EXCLUDED.oee",
+        round(availability, 4), round(performance, 4), round(quality, 4),
+        round(availability * performance * quality, 4),
+    )
+
+
+async def write_energy(scope: str, ref: str, kwh: float, kw: float) -> None:
+    pool = await get_pool()
+    await pool.execute(
+        "INSERT INTO efactory.energy_readings (scope, ref, kwh, kw) VALUES ($1, $2, $3, $4)",
+        scope, ref, kwh, kw,
+    )
