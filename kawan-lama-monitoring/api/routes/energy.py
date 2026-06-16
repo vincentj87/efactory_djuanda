@@ -47,7 +47,6 @@ async def get_energy(date: str = ""):
         )
 
     total_kwh = sum(float(r["kwh"] or 0) for r in rows)
-    peak_kw = max((float(r["peak_kw"] or 0) for r in rows), default=0.0)
     # Real hourly kW breakdown per area for the area sparkline bars.
     bars_by_area: dict[str, list[dict]] = {}
     for r in area_hour_rows:
@@ -68,10 +67,18 @@ async def get_energy(date: str = ""):
         for r in trend_rows
     ]
 
+    # Peak demand attributed to the area drawing the most power today, so the UI
+    # can show *where* it peaks (each area also carries its own peak in kw, which
+    # makes a per-area anomaly easy to spot).
+    peak_area = max(areas, key=lambda a: a["kw"], default=None)
+    peak_kw = peak_area["kw"] if peak_area else 0.0
+    peak_area_name = peak_area["name"] if peak_area else ""
+
     return {
         "today": round(total_kwh, 2),
         "month": round(float((month_row["kwh"] if month_row else None) or 0), 2),
         "peak": round(peak_kw, 2),
+        "peakArea": peak_area_name,
         "co2": round(total_kwh * _CO2_KG_PER_KWH, 2),
         "areas": areas,
         "trend": trend,

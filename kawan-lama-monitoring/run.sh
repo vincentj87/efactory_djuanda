@@ -20,8 +20,8 @@ source .venv/bin/activate
 # API
 uvicorn api.main:app --host "$API_HOST" --port "$API_PORT" &   API=$!
 
-# Collector (CMM + energy mock; set USE_MOCK=1 for dev CNC mock — Step 5)
-python -m collector.main &                                      COL=$!
+# Collector — one process, one DB pool; dummy/real per machine via COLLECTOR_* in .env
+python -m collector &                                           COL=$!
 
 # Frontend (build once, then preview; use `npm run dev` during development)
 ( cd frontend && npm run build && npm run preview -- --host --port 5173 ) & FE=$!

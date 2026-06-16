@@ -8,7 +8,7 @@ import { ENERGY_AREAS } from '@/machines.config'
 interface AreaBar { name: string; value: number }
 interface AreaData { name: string; kwh: number; kw: number; bars?: AreaBar[] }
 interface EnergyData {
-  today: number; month: number; peak: number; co2: number
+  today: number; month: number; peak: number; peakArea: string; co2: number
   areas: AreaData[]
   trend: { ts: string; kwh: number }[]
 }
@@ -32,6 +32,7 @@ setInterval(load, 60_000)
 const todayKwh = computed(() => data.value?.today ?? 0)
 const monthKwh = computed(() => data.value?.month ?? 0)
 const peakKw   = computed(() => data.value?.peak ?? 0)
+const peakArea = computed(() => data.value?.peakArea ?? '')
 const co2      = computed(() => data.value?.co2 ?? 0)
 // Areas come straight from efactory.energy_readings; with no data we still show
 // the three named cards (zeroed) rather than fabricated consumption figures.
@@ -46,8 +47,9 @@ const trendPts = computed(() =>
 const areaColor = ['r', 'b', 'n']
 const areaHeaderClass = ['r', 'b', 'n']
 
-function fmtKwh(v: number) { return v >= 1000 ? `${(v/1000).toFixed(2)} MWh` : `${v.toFixed(1)} kWh` }
-function fmtKw(v: number)  { return `${v.toFixed(1)} kW` }
+// Always kWh (no MWh switch); large numbers get thousands separators.
+function fmt1(v: number)   { return v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }
+function fmtInt(v: number) { return v.toLocaleString('en-US', { maximumFractionDigits: 0 }) }
 </script>
 
 <template>
@@ -63,8 +65,8 @@ function fmtKw(v: number)  { return `${v.toFixed(1)} kW` }
           </span>
           <span class="kl">Energy Today</span>
         </div>
-        <div class="kv">{{ todayKwh.toFixed(1) }}<small>kWh</small></div>
-        <div class="kd">Facility total · all areas</div>
+        <div class="kv">{{ fmt1(todayKwh) }}<small>kWh</small></div>
+        <div class="kd">Facility total · ≈ <b>{{ fmtInt(co2) }}</b> kg CO₂</div>
       </div>
       <div class="e-kpi">
         <div class="kt">
@@ -73,7 +75,7 @@ function fmtKw(v: number)  { return `${v.toFixed(1)} kW` }
           </span>
           <span class="kl">This Month</span>
         </div>
-        <div class="kv">{{ fmtKwh(monthKwh) }}</div>
+        <div class="kv">{{ fmtInt(monthKwh) }}<small>kWh</small></div>
         <div class="kd">Cumulative month-to-date</div>
       </div>
       <div class="e-kpi">
@@ -83,18 +85,8 @@ function fmtKw(v: number)  { return `${v.toFixed(1)} kW` }
           </span>
           <span class="kl">Peak Demand</span>
         </div>
-        <div class="kv">{{ fmtKw(peakKw) }}</div>
-        <div class="kd">Highest 15-min average today</div>
-      </div>
-      <div class="e-kpi">
-        <div class="kt">
-          <span class="kic g">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          </span>
-          <span class="kl">CO₂ Equiv.</span>
-        </div>
-        <div class="kv">{{ co2.toFixed(1) }}<small>kg</small></div>
-        <div class="kd">0.82 kg/kWh × today total</div>
+        <div class="kv">{{ fmt1(peakKw) }}<small>kW</small></div>
+        <div class="kd">Highest area draw · <b>{{ peakArea || '—' }}</b></div>
       </div>
     </div>
 
@@ -107,8 +99,16 @@ function fmtKw(v: number)  { return `${v.toFixed(1)} kW` }
         </div>
       </div>
       <div class="p-body" style="flex-direction:column;gap:14px">
-        <div class="etrend-box" style="flex:0 0 110px">
-          <TrendChart :points="trendPts" color="var(--steel)" />
+        <div class="etrend-box" style="flex:0 0 200px">
+          <TrendChart
+            :points="trendPts"
+            color="var(--steel)"
+            show-axes
+            time-axis
+            x-title="Hour"
+            y-title="kWh / h"
+            y-unit=" kWh"
+          />
         </div>
         <div class="area-t">Area Breakdown</div>
         <div class="areas">
@@ -119,10 +119,10 @@ function fmtKw(v: number)  { return `${v.toFixed(1)} kW` }
             </div>
             <div class="a-b">
               <div class="a-now">
-                <span class="v">{{ area.kw.toFixed(1) }}</span>
-                <span class="u">kW</span>
+                <span class="v">{{ fmt1(area.kw) }}</span>
+                <span class="u">kW peak</span>
               </div>
-              <div class="a-month">Today: <b>{{ area.kwh.toFixed(1) }} kWh</b></div>
+              <div class="a-month">Today: <b>{{ fmt1(area.kwh) }} kWh</b></div>
               <div class="a-chart">
                 <BarChart
                   :bars="area.bars ?? []"

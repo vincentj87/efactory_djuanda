@@ -1,17 +1,11 @@
 """
-Shared per-machine collector runtime.
+The per-machine run loop, shared by every machine the gate runs.
 
-Every collector is its own program — one OS process per machine — launched as
-``python -m collector.real.<machine>`` (live data) or
-``python -m collector.mock.<machine>`` (dummy data). Because they are separate
-processes, one collector crashing, hanging, or being stopped never affects the
-others: the rest keep writing to the DB independently.
-
-This module is what makes each of those one-liner programs robust. ``serve()``
-runs a single machine's tick forever, isolating and backing off on errors
-instead of letting one bad poll kill the process, and ``run()`` is the tiny
-``__main__`` entrypoint each collector calls (loads .env, runs the event loop,
-handles Ctrl+C cleanly).
+The whole collector is one process (``python -m collector``), and inside it each
+machine is one task. ``serve()`` is that task's body: it runs a single machine's
+tick forever, isolating and backing off on errors so one bad read never stops
+the other machines. ``run()`` is the tiny event-loop entrypoint the gate uses
+(loads .env, runs the coroutine, handles Ctrl+C cleanly).
 """
 import asyncio
 import logging
@@ -57,7 +51,7 @@ async def serve(
         except Exception as exc:  # noqa: BLE001 — isolation is the whole point
             if healthy:
                 log.warning(
-                    "%s collector: tick failed (%s) — retrying every %.0fs, "
+                    "%s collector: tick failed (%s) - retrying every %.0fs, "
                     "further errors suppressed until it recovers",
                     name, exc, retry_s,
                 )

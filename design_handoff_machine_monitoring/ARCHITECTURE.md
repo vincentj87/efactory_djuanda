@@ -64,8 +64,8 @@ source .venv/bin/activate
 
 # API
 uvicorn api.main:app --host "$API_HOST" --port "$API_PORT" &  API=$!
-# Collector (CMM + energy)
-python -m collector.main &                                    COL=$!
+# Collector (one process, one DB pool; dummy/real per machine via COLLECTOR_* in .env)
+python -m collector &                                         COL=$!
 # Frontend (build once, then preview; or use `npm run dev` in dev)
 ( cd frontend && npm run build && npm run preview -- --host --port 5173 ) & FE=$!
 

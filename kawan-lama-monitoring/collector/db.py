@@ -10,9 +10,17 @@ _pool: asyncpg.Pool | None = None
 async def get_pool() -> asyncpg.Pool:
     global _pool
     if _pool is None:
+        # The collectors run as ONE process (python -m collector) sharing this
+        # single pool — the one gate to the DB. ~11 machine tasks tick every few
+        # seconds with short writes, so a small pool is plenty. The cap matters:
+        # asyncpg defaults to 10 connections, and the old one-process-per-machine
+        # layout opened 10×N and exhausted Postgres' max_connections (default
+        # 100): "FATAL: sorry, too many clients already".
         _pool = await asyncpg.create_pool(
             os.environ["DATABASE_URL"],
             server_settings={"search_path": "efactory,public"},
+            min_size=2,
+            max_size=8,
         )
     return _pool
 

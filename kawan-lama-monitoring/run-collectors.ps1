@@ -1,41 +1,48 @@
 <#
-Start every REAL (live-data) collector, each in its own process/window.
+Start the data collector — ONE process, ONE database pool.
 
-One process per machine means a fault in one machine's collector never stops the
-others. Only collector.real.mitutoyo_cmm is implemented today; the rest are
-structure-only and exit immediately with a one-line "STRUCTURE ONLY" message
-until their read_source() is wired (see COLLECTORS.md).
+Every machine runs inside this single process; each is dummy or real per your
+.env (COLLECTOR_MODE + COLLECTOR_REAL/MOCK/OFF). See collector/README.md.
+Ctrl+C in the window stops everything.
 
 Usage (from this folder):
-    .\run-collectors.ps1                       # start all real collectors
-    .\run-collectors.ps1 -Modules mitutoyo_cmm # start a subset
-    .\run-collectors.ps1 -NoWindow             # start hidden (no extra windows)
+    .\run-collectors.ps1                 # run per .env
+    .\run-collectors.ps1 -List           # just print the plan and exit
+    .\run-collectors.ps1 -Mode real      # default everything to real
+    .\run-collectors.ps1 -Real gut-feeler,mitutoyo-cmm   # these real, rest default
+    .\run-collectors.ps1 -Only mazak-vcn530              # run just one machine
+    .\run-collectors.ps1 -NoWindow       # run hidden (no extra window)
 #>
 param(
-    [string[]] $Modules,
     [string]   $PythonExe = "python",
+    [string]   $Mode,                 # mock | real  (default for all machines)
+    [string[]] $Real,                 # slugs to force real
+    [string[]] $Mock,                 # slugs to force mock
+    [string[]] $Only,                 # run only these slugs
+    [switch]   $List,
     [switch]   $NoWindow
 )
 
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
-# All real collectors (module name = file in collector\real, '-' -> '_').
-$all = @(
-    "mazak_integrex", "mazak_vcn530", "gut_feeler", "fanuc_robot",
-    "mitutoyo_cmm", "trubend", "panasonic_weld", "packaging", "pudu_amr",
-    "energy"
-)
-if (-not $Modules) { $Modules = $all }
+$cmd = @("-m", "collector")
+if ($Mode) { $cmd += @("--mode", $Mode) }
+if ($Real) { $cmd += @("--real", ($Real -join ",")) }
+if ($Mock) { $cmd += @("--mock", ($Mock -join ",")) }
+if ($Only) { $cmd += @("--only", ($Only -join ",")) }
+if ($List) { $cmd += "--list" }
 
-foreach ($m in $Modules) {
-    Write-Host "Starting collector.real.$m"
-    $args = @("-m", "collector.real.$m")
-    if ($NoWindow) {
-        Start-Process -FilePath $PythonExe -ArgumentList $args -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
-    } else {
-        Start-Process -FilePath $PythonExe -ArgumentList $args -WorkingDirectory $PSScriptRoot
-    }
+# --list is a quick query: run it inline so you see the plan in this window.
+if ($List) {
+    & $PythonExe @cmd
+    return
 }
 
-Write-Host "Started $($Modules.Count) real collector process(es)."
+Write-Host "Starting collector (one process, one DB pool): python $($cmd -join ' ')"
+if ($NoWindow) {
+    Start-Process -FilePath $PythonExe -ArgumentList $cmd -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+} else {
+    Start-Process -FilePath $PythonExe -ArgumentList $cmd -WorkingDirectory $PSScriptRoot
+}
+Write-Host "Collector started."
