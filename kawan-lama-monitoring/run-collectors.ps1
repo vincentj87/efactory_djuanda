@@ -9,7 +9,7 @@ Usage (from this folder):
     .\run-collectors.ps1                 # run per .env
     .\run-collectors.ps1 -List           # just print the plan and exit
     .\run-collectors.ps1 -Mode real      # default everything to real
-    .\run-collectors.ps1 -Real gut-feeler,mitutoyo-cmm   # these real, rest default
+    .\run-collectors.ps1 -Real feeler-vmx-1020,mitutoyo-cmm  # these real, rest default
     .\run-collectors.ps1 -Only mazak-vcn530              # run just one machine
     .\run-collectors.ps1 -NoWindow       # run hidden (no extra window)
 #>
@@ -39,10 +39,22 @@ if ($List) {
     return
 }
 
-Write-Host "Starting collector (one process, one DB pool): python $($cmd -join ' ')"
-if ($NoWindow) {
-    Start-Process -FilePath $PythonExe -ArgumentList $cmd -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
-} else {
-    Start-Process -FilePath $PythonExe -ArgumentList $cmd -WorkingDirectory $PSScriptRoot
+$style = if ($NoWindow) { "Hidden" } else { "Normal" }
+
+function Start-Job-Proc([string[]] $jobArgs, [string] $label) {
+    Write-Host "Starting $label : python $($jobArgs -join ' ')"
+    Start-Process -FilePath $PythonExe -ArgumentList $jobArgs `
+        -WorkingDirectory $PSScriptRoot -WindowStyle $style
 }
-Write-Host "Collector started."
+
+# 1) Main collector — one process, one DB pool. Feeler VMX-1020 is REAL from
+#    public.loggingtable_vmx1020 (per .env COLLECTOR_REAL); everything else dummy.
+Start-Job-Proc $cmd "collector (one process, one DB pool)"
+
+# 2) Real VMX-1020 OEE job -> public.oee_vmx1020 + bridged onto the floor OEE panel.
+Start-Job-Proc @("-m", "collector.oee_vmx1020") "VMX-1020 OEE collector"
+
+# 3) NC run-status bridge for GUT VMC1160 (Feeler VMX-1020 owns its own status).
+Start-Job-Proc @("-m", "collector.status_nc") "NC run-status bridge"
+
+Write-Host "All collectors started (main + VMX-1020 OEE + NC status)."

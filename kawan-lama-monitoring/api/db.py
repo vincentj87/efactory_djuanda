@@ -44,6 +44,7 @@ def _row_to_snapshot(
     row: asyncpg.Record,
     oee_row: asyncpg.Record | None = None,
     counts_row: asyncpg.Record | None = None,
+    nc_row: asyncpg.Record | None = None,
 ) -> dict:
     payload = _parse_jsonb(row["payload"])
     updated_at = row["updated_at"]
@@ -73,6 +74,13 @@ def _row_to_snapshot(
             "total": counts_row["total_count"],
             "ts": counts_row["ts"].isoformat() if counts_row["ts"] else None,
         }
+    if nc_row:
+        snap["nc"] = {
+            "ncCode": nc_row["nc_code"],
+            "code": nc_row["code"],
+            "label": nc_row["label"],
+            "status": nc_row["status"],
+        }
     return snap
 
 
@@ -94,7 +102,12 @@ async def fetch_snapshot(slug: str) -> dict | None:
                FROM efactory.v_okng_latest WHERE machine_id = $1""",
             row["id"],
         )
-        return _row_to_snapshot(row, oee_row, counts_row)
+        nc_row = await conn.fetchrow(
+            """SELECT nc_code, code, label, status
+               FROM efactory.machine_nc_status WHERE machine_id = $1""",
+            row["id"],
+        )
+        return _row_to_snapshot(row, oee_row, counts_row, nc_row)
 
 
 async def fetch_all_snapshots() -> list[dict]:
@@ -111,10 +124,17 @@ async def fetch_all_snapshots() -> list[dict]:
             """SELECT machine_id, ok_count, ng_count, total_count, ts
                FROM efactory.v_okng_latest"""
         )
+        nc_rows = await conn.fetch(
+            """SELECT machine_id, nc_code, code, label, status
+               FROM efactory.machine_nc_status"""
+        )
         oee_map = {r["machine_id"]: r for r in oee_rows}
         counts_map = {r["machine_id"]: r for r in counts_rows}
+        nc_map = {r["machine_id"]: r for r in nc_rows}
         return [
-            _row_to_snapshot(r, oee_map.get(r["id"]), counts_map.get(r["id"]))
+            _row_to_snapshot(
+                r, oee_map.get(r["id"]), counts_map.get(r["id"]), nc_map.get(r["id"])
+            )
             for r in rows
         ]
 
@@ -292,6 +312,240 @@ async def fetch_oee_series(slug: str, date: str = "") -> dict:
     return {"latest": latest_d, "trend": trend}
 
 
+async def fetch_oee_vmx1020_history(date: str = "") -> dict:
+    """Per-day OEE history for the Feeler VMX1020, straight from the native
+    public.oee_vmx1020 table (written every 60s by the background OEE job
+    started in api/main.py lifespan).
+
+    Returns the list of days that have data (newest first, so the floor page can
+    build a day picker), plus for the requested day (default = newest day): the
+    day-average A/P/Q/OEE summary, the latest sample, and an hourly-averaged
+    trend. A/P/Q are 0-1 fractions; oee is a 0-100 percentage."""
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        day_rows = await conn.fetch(
+            "SELECT DISTINCT time::date AS d FROM public.oee_vmx1020 ORDER BY d DESC"
+        )
+        dates = [r["d"].isoformat() for r in day_rows]
+        if not dates:
+            return {"dates": [], "selected": None, "summary": None,
+                    "latest": None, "trend": []}
+        selected = date if date in dates else dates[0]
+        sel_date = datetime.strptime(selected, "%Y-%m-%d").date()
+
+        rows = await conn.fetch(
+            """SELECT date_trunc('hour', time) AS hour,
+                      AVG(oee) AS oee, AVG(availability) AS a,
+                      AVG(performance) AS p, AVG(quality) AS q
+               FROM public.oee_vmx1020
+               WHERE time::date = $1::date
+               GROUP BY hour ORDER BY hour""",
+            sel_date,
+        )
+        summary = await conn.fetchrow(
+            """SELECT AVG(availability) AS a, AVG(performance) AS p,
+                      AVG(quality) AS q, AVG(oee) AS oee
+               FROM public.oee_vmx1020 WHERE time::date = $1::date""",
+            sel_date,
+        )
+        latest = await conn.fetchrow(
+            """SELECT availability, performance, quality, oee
+               FROM public.oee_vmx1020 WHERE time::date = $1::date
+               ORDER BY time DESC LIMIT 1""",
+            sel_date,
+        )
+
+    def _apq(row) -> dict | None:
+        if row is None:
+            return None
+        return {
+            "A": float(row["a"] or 0),
+            "P": float(row["p"] or 0),
+            "Q": float(row["q"] or 0),
+            "oee": round(float(row["oee"] or 0) * 100, 1),
+        }
+
+    trend = [
+        {
+            "ts": r["hour"].strftime("%H:00"),
+            "value": round(float(r["oee"] or 0) * 100, 1),
+            "A": round(float(r["a"] or 0) * 100, 1),
+            "P": round(float(r["p"] or 0) * 100, 1),
+            "Q": round(float(r["q"] or 0) * 100, 1),
+        }
+        for r in rows
+    ]
+    latest_d = (
+        {
+            "A": float(latest["availability"] or 0),
+            "P": float(latest["performance"] or 0),
+            "Q": float(latest["quality"] or 0),
+            "oee": round(float(latest["oee"] or 0) * 100, 1),
+        }
+        if latest else None
+    )
+    return {
+        "dates": dates,
+        "selected": selected,
+        "summary": _apq(summary),
+        "latest": latest_d,
+        "trend": trend,
+    }
+
+
+# NC operation-status 0-7 -> (abbr, meaning). Mirrors collector/status_nc.NC_MAP;
+# kept inline so the API has no dependency on the collector package.
+_NC_MAP: dict[int, tuple[str, str]] = {
+    0: ("RST", "Resetting NC"),
+    1: ("EMG", "In emergency stop"),
+    2: ("RDY", "Operation completed state"),
+    3: ("AUT", "In automatic operation"),
+    4: ("SYN", "Synchronizing"),
+    5: ("CRS", "Cross conversion waiting"),
+    6: ("BST", "In block stop"),
+    7: ("HLD", "Operation halted"),
+}
+
+
+def _nc_int(v: Any) -> int | None:
+    try:
+        return int(str(v).strip())
+    except (ValueError, TypeError):
+        return None
+
+
+async def fetch_vmx1020_live() -> dict | None:
+    """Latest live machining data straight from public.loggingtable_vmx1020 — the
+    real Mitsubishi logger row for the Feeler VMX-1020. Drives that machine's
+    detail page so the on-screen values mirror the logger exactly. Counters are
+    the native cumulative 'H:MM:SS' strings. Returns None if the table has no rows."""
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        'SELECT "TIME", "VMX1020_PrgMain_1", "VMX1020_SpindelSpeed_1", '
+        '"VMX1020_CYCLE_1", "VMX1020_AUTO_OP_1", "VMX1020_CUTTING_1", '
+        '"VMX1020_POWER_ON_1", "VMX1020_PART_COUNT_1", "VMC1020_NC_RUN_STATUS", '
+        '"VMX1020_TIME_1", "VMX1020_DATE_1" '
+        'FROM public.loggingtable_vmx1020 ORDER BY "TIME" DESC LIMIT 1'
+    )
+    if row is None:
+        return None
+    nc_code = _nc_int(row["VMC1020_NC_RUN_STATUS"])
+    nc_abbr, nc_label = _NC_MAP.get(nc_code, ("", "")) if nc_code is not None else ("", "")
+    return {
+        "program": row["VMX1020_PrgMain_1"] or "",
+        "spindleSpeed": _nc_int(row["VMX1020_SpindelSpeed_1"]) or 0,
+        "cycleTime": row["VMX1020_CYCLE_1"] or "",
+        "autoOpTime": row["VMX1020_AUTO_OP_1"] or "",
+        "cuttingTime": row["VMX1020_CUTTING_1"] or "",
+        "powerOnTime": row["VMX1020_POWER_ON_1"] or "",
+        "partCount": _nc_int(row["VMX1020_PART_COUNT_1"]) or 0,
+        "ncCode": nc_code,
+        "ncAbbr": nc_abbr,
+        "ncLabel": nc_label,
+        "clock": row["VMX1020_TIME_1"] or "",
+        "date": row["VMX1020_DATE_1"] or "",
+        "updatedAt": row["TIME"].isoformat() if row["TIME"] else None,
+    }
+
+
+async def fetch_mv1200s_live() -> dict | None:
+    """Latest live machining data from public.loggingtable_mv1200s — all fields
+    decoded from the MTConnect agent for the Mitsubishi MV1200S wire-cut EDM."""
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        "SELECT time, mv1200s_available, mv1200s_job, mv1200s_material, "
+        "mv1200s_taper, mv1200s_machining_time, mv1200s_plate_thk, "
+        "mv1200s_wire_dia, mv1200s_wire_offset, mv1200s_roughness, "
+        "mv1200s_wire_mode, mv1200s_spark_mode, mv1200s_work_coord, "
+        "mv1200s_posx, mv1200s_posy, mv1200s_posz, "
+        "mv1200s_posu, mv1200s_posv, "
+        "mv1200s_prog_header, mv1200s_mcodes "
+        "FROM public.loggingtable_mv1200s ORDER BY time DESC LIMIT 1"
+    )
+    if row is None:
+        return None
+    mcodes = [c.strip() for c in (row["mv1200s_mcodes"] or "").split(",") if c.strip()]
+    return {
+        "available": row["mv1200s_available"],
+        "job": row["mv1200s_job"] or "",
+        "material": row["mv1200s_material"] or "",
+        "taper": row["mv1200s_taper"] or "",
+        "machiningTime": row["mv1200s_machining_time"] or "",
+        "plateThk": float(row["mv1200s_plate_thk"] or 0),
+        "wireDia": float(row["mv1200s_wire_dia"] or 0),
+        "wireOffset": float(row["mv1200s_wire_offset"] or 0),
+        "roughness": float(row["mv1200s_roughness"] or 0),
+        "wireMode": row["mv1200s_wire_mode"] or "",
+        "sparkMode": row["mv1200s_spark_mode"] or "",
+        "workCoord": row["mv1200s_work_coord"] or "",
+        "posX": float(row["mv1200s_posx"] or 0),
+        "posY": float(row["mv1200s_posy"] or 0),
+        "posZ": float(row["mv1200s_posz"] or 0),
+        "posU": float(row["mv1200s_posu"] or 0),
+        "posV": float(row["mv1200s_posv"] or 0),
+        "progHeader": row["mv1200s_prog_header"] or "",
+        "mcodes": mcodes,
+        "updatedAt": row["time"].isoformat() if row["time"] else None,
+    }
+
+
+async def fetch_vmc1160_live() -> dict | None:
+    """Latest live machining data straight from public.loggingtable_vmc1160 — all
+    13 sensor columns from the real Mitsubishi logger for the GUT VMC1160."""
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        'SELECT "TIME", "VMC1160_PrgMain_1", '
+        '"VMC1160_SpindelSpeed_1", "VMC1160_SPINDEL_SPEED_1", '
+        '"VMC1160_CYCLE_1", "VMC1160_AUTO_OP_1", '
+        '"VMC1160_CUTTING_1", "VMC1160_POWER_ON_1", '
+        '"VMC1160_PART_COUNT_1", "VMC1160_NC_RUN_STATUS", '
+        '"VMC1160_PWR_1", '
+        '"VMC1160_POSX_1", "VMC1160_POSY_1", "VMC1160_POSZ_1" '
+        'FROM public.loggingtable_vmc1160 ORDER BY "TIME" DESC LIMIT 1'
+    )
+    if row is None:
+        return None
+    nc_code = _nc_int(row["VMC1160_NC_RUN_STATUS"])
+    nc_abbr, nc_label = _NC_MAP.get(nc_code, ("", "")) if nc_code is not None else ("", "")
+    return {
+        "program": row["VMC1160_PrgMain_1"] or "",
+        "spindleSpeed": _nc_int(row["VMC1160_SpindelSpeed_1"]) or 0,
+        "cmdSpindleSpeed": _nc_int(row["VMC1160_SPINDEL_SPEED_1"]) or 0,
+        "cycleTime": row["VMC1160_CYCLE_1"] or "",
+        "autoOpTime": row["VMC1160_AUTO_OP_1"] or "",
+        "cuttingTime": row["VMC1160_CUTTING_1"] or "",
+        "powerOnTime": row["VMC1160_POWER_ON_1"] or "",
+        "partCount": _nc_int(row["VMC1160_PART_COUNT_1"]) or 0,
+        "ncCode": nc_code,
+        "ncAbbr": nc_abbr,
+        "ncLabel": nc_label,
+        "power": float(row["VMC1160_PWR_1"] or 0.0),
+        "posX": float(row["VMC1160_POSX_1"] or 0.0),
+        "posY": float(row["VMC1160_POSY_1"] or 0.0),
+        "posZ": float(row["VMC1160_POSZ_1"] or 0.0),
+        "updatedAt": row["TIME"].isoformat() if row["TIME"] else None,
+    }
+
+
+async def fetch_vmc1160_history(limit: int = 120) -> list[dict]:
+    """Recent power and spindle speed readings from public.loggingtable_vmc1160,
+    oldest-first so the frontend can plot them as a time series."""
+    pool = await get_pool()
+    rows = await pool.fetch(
+        'SELECT "TIME", "VMC1160_PWR_1", "VMC1160_SpindelSpeed_1" '
+        'FROM public.loggingtable_vmc1160 ORDER BY "TIME" DESC LIMIT $1',
+        limit,
+    )
+    out = []
+    for r in reversed(rows):
+        out.append({
+            "ts": r["TIME"].isoformat() if r["TIME"] else None,
+            "power": float(r["VMC1160_PWR_1"] or 0.0),
+            "spindleSpeed": _nc_int(r["VMC1160_SpindelSpeed_1"]) or 0,
+        })
+    return out
+
+
 async def fetch_availability(slug: str, date: str = "") -> dict:
     """Run/standby/off split for a machine over `date` (default today), derived
     from efactory.machine_status event rows. Each row marks a status change; a
@@ -346,6 +600,12 @@ async def fetch_availability(slug: str, date: str = "") -> dict:
     return {"segments": segments, "runHours": round(secs["run"] / 3600, 2)}
 
 
+# Machines whose native logger table doesn't follow the slug-based naming.
+_NATIVE_TABLE_OVERRIDES: dict[str, str] = {
+    "gut-vmc1160": "loggingtable_vmc1160",
+}
+
+
 async def fetch_logging(slug: str, limit: int = 100) -> list[dict] | None:
     """Latest rows from the machine's native logging table
     (public.loggingtable_<slug> — the Mitsubishi-logger format written by the
@@ -359,7 +619,7 @@ async def fetch_logging(slug: str, limit: int = 100) -> list[dict] | None:
         if m is None:
             return None
         suffix = re.sub(r"[^a-z0-9]+", "_", slug.lower()).strip("_")
-        table = f"loggingtable_{suffix}"
+        table = _NATIVE_TABLE_OVERRIDES.get(slug) or f"loggingtable_{suffix}"
         if await conn.fetchval("SELECT to_regclass($1)", f"public.{table}") is None:
             return None
         rows = await conn.fetch(

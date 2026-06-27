@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from collector.config import OEE_BRIDGE_SLUG, STATUS_BRIDGE_SLUGS
 from collector.db import (
     write_cmm_logging,
     write_cnc_logging,
@@ -71,8 +72,10 @@ async def persist(machine, sample: Sample, dedupe: Dedupe, elapsed: float) -> No
     mid = machine.id
 
     # OEE + native OEE row (CNC). Written before telemetry so the snapshot the
-    # telemetry NOTIFY pushes to the dashboard already reflects it.
-    if sample.oee is not None:
+    # telemetry NOTIFY pushes to the dashboard already reflects it. The bridged
+    # demo slug is skipped: its OEE comes from the real VMX1020 compute
+    # (collector/oee_vmx1020.py), not the mock — see OEE_BRIDGE_SLUG.
+    if sample.oee is not None and machine.slug != OEE_BRIDGE_SLUG:
         a, p, q = sample.oee
         await write_oee(mid, a, p, q)
         await write_oee_native(machine.slug, a, p, q)
@@ -96,6 +99,10 @@ async def persist(machine, sample: Sample, dedupe: Dedupe, elapsed: float) -> No
         "rh": sample.rh, "ut": sample.ut, "kw": sample.kw, "metrics": sample.metrics,
     })
 
-    if sample.status != dedupe.prev_status:
+    # Status: skip entirely for slugs whose status is bridged from the real NC
+    # run-status (collector/status_nc.py owns machine_status for them), so the
+    # mock's run↔sb cycle doesn't overwrite the live value — same idea as the
+    # OEE_BRIDGE_SLUG skip above.
+    if machine.slug not in STATUS_BRIDGE_SLUGS and sample.status != dedupe.prev_status:
         await write_machine_status(mid, sample.status)
         dedupe.prev_status = sample.status

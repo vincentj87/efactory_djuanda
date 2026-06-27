@@ -41,6 +41,26 @@ async def write_machine_status(machine_id: int, status: str) -> None:
     )
 
 
+async def write_nc_status(
+    machine_id: int, nc_code: int | None, code: str, label: str, status: str,
+) -> None:
+    """Upsert the latest real NC operation-status for a machine (one row each).
+
+    Drives the detail page's NC-state text; the run/sb/off colour is written
+    separately to machine_status. See collector/status_nc.py and
+    db/migrate_nc_status.sql."""
+    pool = await get_pool()
+    await pool.execute(
+        "INSERT INTO efactory.machine_nc_status "
+        "(machine_id, nc_code, code, label, status, updated_at) "
+        "VALUES ($1, $2, $3, $4, $5, now()) "
+        "ON CONFLICT (machine_id) DO UPDATE SET "
+        "nc_code = EXCLUDED.nc_code, code = EXCLUDED.code, label = EXCLUDED.label, "
+        "status = EXCLUDED.status, updated_at = EXCLUDED.updated_at",
+        machine_id, nc_code, code, label, status,
+    )
+
+
 async def write_telemetry(machine_id: int, payload: dict) -> None:
     pool = await get_pool()
     await pool.execute(
@@ -158,6 +178,36 @@ async def write_cmm_logging(
         "VALUES (now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         execution, mode, func_mode, program, part, serial, temperature,
         char_all, char_good, char_bad, pass_rate, start_time, end_time, error,
+    )
+
+
+async def write_edm_logging(
+    *,
+    available: bool, job: str, material: str, taper: str, machining_time: str,
+    plate_thk: float, wire_dia: float, wire_offset: float, roughness: float,
+    wire_mode: str, spark_mode: str, work_coord: str,
+    pos_x: float, pos_y: float, pos_z: float, pos_u: float, pos_v: float,
+    prog_header: str, mcodes: str,
+) -> None:
+    """One raw sample row in public.loggingtable_mv1200s — all fields decoded from
+    the MTConnect agent's /current response by mtconnect_edm.parse_mv1200()."""
+    pool = await get_pool()
+    await pool.execute(
+        "INSERT INTO public.loggingtable_mv1200s ("
+        "time, mv1200s_available, mv1200s_job, mv1200s_material, "
+        "mv1200s_taper, mv1200s_machining_time, mv1200s_plate_thk, "
+        "mv1200s_wire_dia, mv1200s_wire_offset, mv1200s_roughness, "
+        "mv1200s_wire_mode, mv1200s_spark_mode, mv1200s_work_coord, "
+        "mv1200s_posx, mv1200s_posy, mv1200s_posz, "
+        "mv1200s_posu, mv1200s_posv, "
+        "mv1200s_prog_header, mv1200s_mcodes"
+        ") VALUES (now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, "
+        "$13, $14, $15, $16, $17, $18, $19)",
+        available, job, material, taper, machining_time,
+        plate_thk, wire_dia, wire_offset, roughness,
+        wire_mode, spark_mode, work_coord,
+        pos_x, pos_y, pos_z, pos_u, pos_v,
+        prog_header, mcodes,
     )
 
 

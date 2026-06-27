@@ -7,7 +7,7 @@ import ApqBars from '@/components/ApqBars.vue'
 import OeeTrendChart from '@/components/OeeTrendChart.vue'
 import { useLiveStore } from '@/stores/live'
 import { MACHINES } from '@/machines.config'
-import { fetchOee } from '@/lib/api'
+import { fetchOeeVmx1020History } from '@/lib/api'
 
 const live = useLiveStore()
 
@@ -15,9 +15,6 @@ const focusMachine = computed(() => {
   const fc = MACHINES.find(m => m.focus)
   return fc ? live.machines[fc.slug] : null
 })
-
-const oee = computed(() => focusMachine.value?.oee ?? { A: 0, P: 0, Q: 0 })
-const oeePct = computed(() => oee.value.A * oee.value.P * oee.value.Q * 100)
 
 const running  = computed(() => Object.values(live.machines).filter(m => m.status === 'run').length)
 const standby  = computed(() => Object.values(live.machines).filter(m => m.status === 'sb').length)
@@ -31,16 +28,50 @@ const avgUt    = computed(() => {
   return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length) : 0
 })
 
-// OEE trend = today's hourly OEE + A/P/Q from efactory.oee_intervals (/api/oee/{slug}).
-const focusSlug = MACHINES.find(m => m.focus)?.slug ?? ''
-const oeeTrend = ref<{ ts: string; value: number; A?: number; P?: number; Q?: number }[]>([])
-async function loadOeeTrend() {
-  if (!focusSlug) return
-  try { oeeTrend.value = (await fetchOee(focusSlug)).trend ?? [] } catch {}
+// OEE history = per-day A/P/Q/OEE from the native public.oee_vmx1020 table
+// (/api/oee/vmx1020/history). The day picker below selects which day to show;
+// the donut, A/P/Q bars and trend all reflect the chosen day's averages.
+interface OeeHist {
+  dates: string[]
+  selected: string | null
+  summary: { A: number; P: number; Q: number; oee: number } | null
+  latest: { A: number; P: number; Q: number; oee: number } | null
+  trend: { ts: string; value: number; A?: number; P?: number; Q?: number }[]
 }
+const oeeHist = ref<OeeHist>({ dates: [], selected: null, summary: null, latest: null, trend: [] })
+const selectedDate = ref('')
+
+async function loadOeeHist() {
+  try {
+    const r = await fetchOeeVmx1020History(selectedDate.value)
+    oeeHist.value = r
+    if (!selectedDate.value) selectedDate.value = r.selected ?? ''
+  } catch {}
+}
+
+// The newest day with data is treated as "today" — only then are the live OK/NG
+// part counts meaningful (the native OEE table stores ratios, not part counts).
+const isLatestDay = computed(() =>
+  !oeeHist.value.dates.length || selectedDate.value === oeeHist.value.dates[0])
+
+// Use latest (most recent computed row) for the live OEE donut + A/P/Q bars so
+// the floor-map shows the same value as the machines page. Fall back to the
+// day summary only when no latest row is available (e.g. empty table).
+const oee = computed(() => oeeHist.value.latest ?? oeeHist.value.summary ?? { A: 0, P: 0, Q: 0, oee: 0 })
+const oeePct = computed(() => oeeHist.value.latest?.oee ?? oeeHist.value.summary?.oee ?? 0)
+const oeeTrend = computed(() => oeeHist.value.trend)
+
+function dayLabel(iso: string) {
+  if (iso === oeeHist.value.dates[0]) return 'Today'
+  return new Date(iso + 'T00:00:00').toLocaleDateString(undefined, {
+    weekday: 'short', day: '2-digit', month: 'short',
+  })
+}
+
 onMounted(() => {
-  loadOeeTrend()
-  setInterval(loadOeeTrend, 60_000)
+  loadOeeHist()
+  // Refresh ~1/min so the latest (today) day keeps tracking the live compute.
+  setInterval(() => { if (isLatestDay.value) loadOeeHist() }, 60_000)
 })
 
 // OK/NG/Yield come from efactory.production_counts (snapshot.counts, one
@@ -58,6 +89,16 @@ const ngCount = computed(() => {
   const m = focusMachine.value?.metrics as any
   if (!m || m.total == null || m.good == null) return 0
   return Math.max(0, m.total - m.good)
+})
+// Yield = live OK/(OK+NG) for the latest day; for historical days the native
+// table only keeps the quality ratio, so fall back to that day's avg Quality.
+const yieldPct = computed(() => {
+  if (isLatestDay.value) {
+    const tot = okCount.value + ngCount.value
+    return tot ? ((okCount.value / tot) * 100).toFixed(1) : '—'
+  }
+  const q = oeeHist.value.latest?.Q ?? oeeHist.value.summary?.Q
+  return q != null ? (q * 100).toFixed(1) : '—'
 })
 </script>
 
@@ -84,12 +125,20 @@ const ngCount = computed(() => {
       </div>
     </div>
 
-    <!-- Right: OEE Panel (GUT Feeler focus machine) -->
+    <!-- Right: OEE Panel (real VMX1020 compute, bridged onto the focus machine) -->
     <div class="panel">
       <div class="p-head">
         <div class="p-tt">
-          <span class="t">OEE — GUT Feeler GV-403</span>
-          <span class="s">Today · Shift 1 &amp; 2</span>
+          <span class="t">OEE — Feeler VMX1020</span>
+          <span class="s">{{ isLatestDay ? 'Live · Shift 1 &amp; 2' : 'History · Shift 1 &amp; 2' }}</span>
+        </div>
+        <div class="p-tools">
+          <label class="day-pick">
+            <span class="dp-cap">Day</span>
+            <select v-model="selectedDate" @change="loadOeeHist">
+              <option v-for="d in oeeHist.dates" :key="d" :value="d">{{ dayLabel(d) }}</option>
+            </select>
+          </label>
         </div>
       </div>
       <div class="p-body">
@@ -111,15 +160,15 @@ const ngCount = computed(() => {
             <div class="okng">
               <div class="cell">
                 <div class="c-t"><span class="dotok"></span>OK Parts</div>
-                <div class="c-v">{{ okCount }}<small> pcs</small></div>
+                <div class="c-v">{{ isLatestDay ? okCount : '—' }}<small> pcs</small></div>
               </div>
               <div class="cell">
                 <div class="c-t"><span class="dotng"></span>NG Parts</div>
-                <div class="c-v">{{ ngCount }}<small> pcs</small></div>
+                <div class="c-v">{{ isLatestDay ? ngCount : '—' }}<small> pcs</small></div>
               </div>
               <div class="cell">
                 <div class="c-t">Yield</div>
-                <div class="c-v">{{ okCount + ngCount ? ((okCount / (okCount + ngCount)) * 100).toFixed(1) : '—' }}<small> %</small></div>
+                <div class="c-v">{{ yieldPct }}<small> %</small></div>
               </div>
             </div>
           </div>
@@ -144,4 +193,26 @@ const ngCount = computed(() => {
 .ch-dot.run { background: var(--green); box-shadow: 0 0 0 2px var(--green-soft); }
 .ch-dot.sb  { background: var(--amber); box-shadow: 0 0 0 2px var(--amber-soft); }
 .ch-dot.off { background: var(--off);   box-shadow: 0 0 0 2px var(--off-soft); }
+
+/* Per-day OEE history picker (floor OEE panel head). */
+.day-pick { display: inline-flex; align-items: center; gap: 8px; }
+.dp-cap { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+.day-pick select {
+  appearance: none;
+  background: var(--glass-2);
+  border: 1px solid var(--glass-border);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 26px 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.day-pick select:hover { background-color: var(--hover); }
+.day-pick select:focus { outline: none; border-color: var(--green); }
+.day-pick option { color: initial; }
 </style>

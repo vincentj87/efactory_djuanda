@@ -6,6 +6,7 @@ import StatusTimeline from '@/components/StatusTimeline.vue'
 import CncDetail from '@/components/detail/CncDetail.vue'
 import CmmDetail from '@/components/detail/CmmDetail.vue'
 import RobotDetail from '@/components/detail/RobotDetail.vue'
+import EdmDetail from '@/components/detail/EdmDetail.vue'
 import PressDetail from '@/components/detail/PressDetail.vue'
 import PackDetail from '@/components/detail/PackDetail.vue'
 import AmrDetail from '@/components/detail/AmrDetail.vue'
@@ -21,6 +22,9 @@ const slug   = computed(() => route.params.slug as string)
 const config = computed(() => MACHINES.find(m => m.slug === slug.value))
 const snap   = computed(() => live.machines[slug.value])
 const status = computed(() => snap.value?.status ?? 'off')
+// Real NC operation-status (Mitsubishi CNCs): drives the badge text/label;
+// the colour still comes from `status`. Absent for every other machine.
+const nc     = computed(() => snap.value?.nc)
 const cmmM   = computed(() =>
   config.value?.kind === 'cmm' ? (snap.value?.metrics as Partial<CmmMetrics> | undefined) : undefined)
 
@@ -42,6 +46,10 @@ const ICONS: Record<string, string> = {
 
 const detailComp = computed(() => {
   const k = config.value?.kind
+  // The MV1200S wire-EDM is a robot-kind floor node but reports EDM metrics —
+  // render the dedicated EDM panel when the live snapshot carries them.
+  if (k === 'robot' && (snap.value?.metrics as { edm?: boolean } | undefined)?.edm)
+    return EdmDetail
   return k === 'cnc' ? CncDetail
     : k === 'cmm'   ? CmmDetail
     : k === 'robot' ? RobotDetail
@@ -74,8 +82,9 @@ const detailComp = computed(() => {
         </div>
       </div>
       <span :class="`md-badge ${status}`">
-        <span class="bd"></span>{{ statusLabel[status] }}
+        <span class="bd"></span>{{ nc ? `${nc.code} · ${statusLabel[status]}` : statusLabel[status] }}
       </span>
+      <span v-if="nc" class="md-nc-label">{{ nc.label }}</span>
       <!-- The CMM's MTConnect agent publishes no runtime/utilization/power —
            surface the live values it does have instead. -->
       <div class="md-tiles" v-if="config.kind === 'cmm'">
@@ -134,4 +143,5 @@ const detailComp = computed(() => {
 
 <style scoped>
 #content { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 14px; }
+.md-nc-label { margin-left: 10px; font-size: 12px; color: var(--muted); align-self: center; white-space: nowrap; }
 </style>

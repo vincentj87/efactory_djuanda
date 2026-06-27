@@ -27,6 +27,7 @@ _EMPTY_METRICS = {
     "prog": "—", "part": "—", "serial": "",
     "temp": 0.0,
     "charAll": 0, "charGood": 0, "charBad": 0, "passRate": 0.0,
+    "plannedRep": None, "remainingRep": None,
     "startTime": "", "endTime": "",
     "errorText": "", "condition": "",
 }
@@ -101,6 +102,11 @@ def parse_mtconnect(xml: str) -> dict:
     char_bad = _to_int(items.get("CharacteristicsOutOfTolerance", ""))
     pass_rate = round(char_good / char_all * 100.0, 1) if char_all > 0 else 0.0
 
+    # Repetition counts: PartCount TARGET / REMAINING. UNAVAILABLE -> None so the
+    # dashboard shows "—" instead of a misleading 0 (0 remaining is meaningful).
+    planned = items.get("PlannedRepetition", "")
+    remaining = items.get("RemainingRepetition", "")
+
     metrics = {
         "exec": items.get("MachineState", ""),
         "mode": items.get("ControllerMode", ""),
@@ -113,6 +119,8 @@ def parse_mtconnect(xml: str) -> dict:
         "charGood": char_good,
         "charBad": char_bad,
         "passRate": pass_rate,
+        "plannedRep": _to_int(planned) if planned else None,
+        "remainingRep": _to_int(remaining) if remaining else None,
         "startTime": _process_time(items.get("StartMeasurementTime", "")),
         "endTime": _process_time(items.get("EndMeasurementTime", "")),
         "errorText": items.get("ErrorText", ""),

@@ -124,7 +124,7 @@ def _cnc(m: Machine, s: _Sim, t: float) -> tuple[str, dict]:
         "ax": ax,
         "good": s.good, "total": s.total,
     }
-    if slug == "gut-feeler":
+    if slug == "feeler-vmx-1020":
         metrics["cmm"] = "mitutoyo-cmm"
 
     kw = round(rpmMax / 10000 * 38 * random.uniform(0.70, 1.10), 2) if running else round(random.uniform(1, 3), 2)
@@ -187,6 +187,7 @@ def _cmm(m: Machine, s: _Sim, t: float) -> tuple[str, dict]:
         "temp": round(22.5 + 0.2 * math.sin(t / 300.0) + random.uniform(-0.03, 0.03), 3),
         "charAll": char_all, "charGood": char_good, "charBad": char_bad,
         "passRate": round(char_good / char_all * 100.0, 1) if char_all else 0.0,
+        "plannedRep": 5, "remainingRep": 4 - int(t / cycle) % 5,
         "startTime": start, "endTime": end,
         "errorText": "", "condition": "Normal",
     }
@@ -200,7 +201,7 @@ def _robot(m: Machine, s: _Sim, t: float) -> tuple[str, dict]:
     if running:
         s.cycles = int(t / 8.5)
 
-    prog = "WELD_SEQ_03" if m.slug == "panasonic-weld" else "PALLETIZE_01"
+    prog = "WELD_SEQ_03" if m.slug == "mv1200s" else "PALLETIZE_01"
     metrics = {
         "mode": "AUTO" if running else "HOLD",
         "prog": prog,
@@ -311,9 +312,9 @@ _AREA_KW: dict[str, float] = {
     "Showroom Bawah": 58.0,
 }
 _MACHINE_KW: dict[str, float] = {
-    "mazak-integrex": 32.0, "mazak-vcn530": 25.0, "gut-feeler": 22.0,
-    "fanuc-robot": 12.0, "mitutoyo-cmm": 4.5, "trubend": 45.0,
-    "panasonic-weld": 18.0, "packaging": 14.0, "pudu-amr": 3.0,
+    "mazak-integrex": 32.0, "mazak-vcn530": 25.0, "feeler-vmx-1020": 22.0,
+    "gut-vmc1160": 20.0, "fanuc-robot": 12.0, "mitutoyo-cmm": 4.5,
+    "trubend": 45.0, "mv1200s": 18.0, "packaging": 14.0,
 }
 
 

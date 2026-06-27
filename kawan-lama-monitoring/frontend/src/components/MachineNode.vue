@@ -8,17 +8,17 @@ const props = defineProps<{
   focused?: boolean
 }>()
 
-// Exact brand / model labels matching the design reference HTML
+// Two node lines (top = brand, bottom = model) matching the floor-map image.
 const LABELS: Record<string, { brand: string; model: string }> = {
-  'mazak-integrex':  { brand: 'Mazak',      model: 'Integrex i-200S'  },
-  'mazak-vcn530':    { brand: 'Mazak',      model: 'VCN-530C'         },
-  'gut-feeler':      { brand: 'GUT Feeler', model: 'GV-403'           },
-  'fanuc-robot':     { brand: 'FANUC',      model: 'Robot Cell'        },
-  'mitutoyo-cmm':    { brand: 'Mitutoyo',   model: 'Crysta-Apex S'    },
-  'trubend':         { brand: 'TruBend',    model: '5170'              },
-  'panasonic-weld':  { brand: 'Panasonic',  model: 'Welding Cell'      },
-  'packaging':       { brand: 'Packaging',  model: 'Auto Line'         },
-  'pudu-amr':        { brand: 'PUDU AMR',   model: 'T300'              },
+  'fanuc-robot':     { brand: 'FANUC',      model: 'ROBOT'          },
+  'trubend':         { brand: 'MC1-63TON',  model: 'YSD'            },
+  'packaging':       { brand: 'HGN31/8',    model: 'YSD'            },
+  'mv1200s':         { brand: 'MV1200S',    model: 'MITSUBISHI'     },
+  'mitutoyo-cmm':    { brand: 'Mitutoyo',   model: 'Crysta-Apex S'  },
+  'mazak-vcn530':    { brand: 'TLS 2000',   model: 'TONGTAI'        },
+  'mazak-integrex':  { brand: 'QTE300MY',   model: 'SG-500U MAZAK'  },
+  'feeler-vmx-1020': { brand: 'VMX-1020',   model: 'FEELER'         },
+  'gut-vmc1160':     { brand: 'VMC1160',    model: 'GUT'            },
 }
 
 const label  = () => LABELS[props.config.slug] ?? { brand: props.config.name, model: props.config.type }

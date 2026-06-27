@@ -1,32 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import type { MachineSnapshot, CmmMetrics } from '@/lib/types'
 import type { MachineConfig } from '@/machines.config'
 import StatusTimeline from '@/components/StatusTimeline.vue'
-import TrendChart from '@/components/TrendChart.vue'
-import { fetchHistory } from '@/lib/api'
+import CmmTempTrend from '@/components/detail/CmmTempTrend.vue'
 
 const props = defineProps<{ snap: MachineSnapshot; config: MachineConfig }>()
 const m = computed(() => (props.snap.metrics ?? {}) as Partial<CmmMetrics>)
-
-// Part temperature trend: last hour of 1 Hz telemetry, averaged per 30 s in SQL.
-const TEMP_WINDOW_MIN = 60
-const TEMP_BUCKET_S = 30
-const tempPts = ref<{ ts: string; value: number }[]>([])
-
-async function loadTemp() {
-  try {
-    const from = new Date(Date.now() - TEMP_WINDOW_MIN * 60_000).toISOString()
-    tempPts.value = await fetchHistory(props.snap.slug, 'temp', from, '', TEMP_BUCKET_S)
-  } catch { /* keep last points; chart shows "No data" only when never loaded */ }
-}
-
-let tempTimer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  loadTemp()
-  tempTimer = setInterval(loadTemp, TEMP_BUCKET_S * 1000)
-})
-onBeforeUnmount(() => clearInterval(tempTimer))
 
 const charAll  = computed(() => m.value.charAll ?? 0)
 const charGood = computed(() => m.value.charGood ?? 0)
@@ -44,11 +24,14 @@ const goodPct = computed(() =>
 const hasError = computed(() =>
   !!m.value.errorText || (m.value.condition && m.value.condition !== 'Normal'))
 
-const fmtTime = (iso?: string) => {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return isNaN(d.getTime()) ? iso : d.toLocaleTimeString()
-}
+// Part temperature is barely-changing (a temperature-controlled lab), and 0/blank
+// means the agent reported UNAVAILABLE — show "—" then, not a fake "0.000 °C".
+const tempC = computed(() => {
+  const v = Number(m.value.temp)
+  return Number.isFinite(v) && v > 0 ? v.toFixed(3) + ' °C' : '—'
+})
+
+const fmtRep = (n?: number | null) => (n == null ? '—' : String(n))
 </script>
 
 <template>
@@ -77,18 +60,16 @@ const fmtTime = (iso?: string) => {
       <div class="kv"><div class="l">Execution</div><div class="v">{{ m.exec || '—' }}</div></div>
       <div class="kv"><div class="l">Controller Mode</div><div class="v">{{ m.mode || '—' }}</div></div>
       <div class="kv"><div class="l">Functional Mode</div><div class="v">{{ m.funcMode || '—' }}</div></div>
-      <div class="kv"><div class="l">Part Temperature</div><div class="v">{{ m.temp != null ? m.temp.toFixed(3) + ' °C' : '—' }}</div></div>
-      <div class="kv"><div class="l">Measurement Started</div><div class="v">{{ fmtTime(m.startTime) }}</div></div>
-      <div class="kv"><div class="l">Measurement Finished</div><div class="v">{{ fmtTime(m.endTime) }}</div></div>
+      <div class="kv"><div class="l">Part Temperature</div><div class="v">{{ tempC }}</div></div>
+      <div class="kv"><div class="l">Planned Repetition</div><div class="v">{{ fmtRep(m.plannedRep) }}</div></div>
+      <div class="kv"><div class="l">Remaining Repetition</div><div class="v">{{ fmtRep(m.remainingRep) }}</div></div>
     </div>
 
     <div class="temp-head">
       <span class="temp-title">Part Temperature · Last Hour</span>
-      <span class="temp-now">{{ m.temp != null ? m.temp.toFixed(3) + ' °C' : '—' }}</span>
+      <span class="temp-now">{{ tempC }}</span>
     </div>
-    <div class="temp-chart">
-      <TrendChart :points="tempPts" color="var(--steel)" />
-    </div>
+    <CmmTempTrend :slug="snap.slug" />
 
     <StatusTimeline :machineSlug="snap.slug" :rh="snap.rh" />
   </div>
@@ -131,5 +112,4 @@ const fmtTime = (iso?: string) => {
 .temp-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
 .temp-title { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .temp-now { font-family: var(--mono); font-weight: 600; font-size: 14px; color: var(--text); }
-.temp-chart { height: 150px; margin-bottom: 11px; }
 </style>

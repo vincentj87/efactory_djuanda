@@ -40,6 +40,20 @@ CREATE TABLE IF NOT EXISTS machine_status_current (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- ---------- live NC operation-status (real Mitsubishi CNCs; ONE ROW PER MACHINE) ----------
+-- The run/sb/off colour for these machines is written to machine_status as usual;
+-- this table additionally records the exact NC state code/text the plant logger
+-- reports (0-7: RST/EMG/RDY/AUT/SYN/CRS/BST/HLD) so the detail page can show it.
+-- Upserted by collector/status_nc.py. Also created by db/migrate_nc_status.sql.
+CREATE TABLE IF NOT EXISTS machine_nc_status (
+  machine_id INT PRIMARY KEY REFERENCES machines(id),
+  nc_code    INT,
+  code       TEXT,
+  label      TEXT,
+  status     TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- ---------- telemetry (kind-specific JSONB snapshot; 7-day retention) ----------
 CREATE TABLE IF NOT EXISTS telemetry (
   machine_id INT NOT NULL REFERENCES machines(id),

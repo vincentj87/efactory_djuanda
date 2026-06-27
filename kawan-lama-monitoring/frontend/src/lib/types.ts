@@ -24,6 +24,8 @@ export interface CmmMetrics {
   charGood: number    // in tolerance (PartCount GOOD)
   charBad: number     // out of tolerance (PartCount BAD)
   passRate: number    // derived good/all, 0–100
+  plannedRep: number | null    // planned repetitions (PartCount TARGET, null when UNAVAILABLE)
+  remainingRep: number | null  // remaining repetitions (PartCount REMAINING)
   startTime: string   // measurement start (ISO, '' when not set)
   endTime: string     // measurement end (ISO, '' while measuring)
   errorText: string   // error details message
@@ -34,6 +36,27 @@ export interface RobotMetrics {
   mode: string; prog: string; cycle: number; payload: number; payloadMax: number
   reach: number; speedPct: number; cycles: number
   ax: { J1: number; J2: number; J3: number; J4: number; J5: number; J6: number }
+}
+
+/** Mitsubishi MV1200S wire-cut EDM — decoded from its MTConnect agent's named
+ *  logger registers (collector/mtconnect_edm.py). The mv1200s floor node
+ *  is kind=robot, but its detail page renders the dedicated EDM panel. */
+export interface EdmMetrics {
+  edm: true
+  job: string           // part/job name          "PANAH 4 CUT 50MM"
+  material: string      // workpiece material     "STEEL"
+  taper: string         // taper mode             "VARYING"
+  machiningTime: string // cumulative cut time    "H:MM:SS"
+  plateThk: number      // plate thickness mm     36.0
+  wireDia: number       // wire diameter mm       0.25
+  wireOffset: number    // wire G-offset mm       2.7710 (s_INFO_007)
+  roughness: number     // surface roughness Rz   14.5 (s_INFO_010)
+  wireMode: string      // wire direction         "RH" / "LH" (s_INFO_012)
+  sparkMode: string     // spark mode             "BS" (s_INFO_014)
+  workCoord: string     // work coordinate        "G54(4)"
+  prog: string          // first program line     "( W1 FORWARD )"
+  progLines: string[]   // all header lines + M-codes
+  axes: Partial<Record<'X' | 'Y' | 'Z' | 'U' | 'V', number>>
 }
 
 export interface PressMetrics {
@@ -51,7 +74,7 @@ export interface AmrMetrics {
 }
 
 export type MachineMetrics =
-  | CncMetrics | CmmMetrics | RobotMetrics
+  | CncMetrics | CmmMetrics | RobotMetrics | EdmMetrics
   | PressMetrics | PackMetrics | AmrMetrics
 
 export interface MachineSnapshot {
@@ -62,6 +85,10 @@ export interface MachineSnapshot {
   oee?: { A: number; P: number; Q: number }
   /** Latest cumulative OK/NG from efactory.production_counts (all kinds). */
   counts?: { ok: number; ng: number; total: number; ts: string | null }
+  /** Real NC operation-status (Mitsubishi-logger CNCs only), from
+   *  efactory.machine_nc_status. `status` already drives the colour; `code`
+   *  (AUT/HLD/…) + `label` give the exact state text. */
+  nc?: { ncCode: number | null; code: string; label: string; status: Status }
 }
 
 /** Row of /api/status — one per machine, from efactory.machine_status_current. */

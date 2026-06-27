@@ -79,8 +79,9 @@ black). A persistent left **sidebar** is shared by all screens.
     bar, program/part/tool/feed, + **OEE** secondary panel.
   - **cmm** (Mitutoyo Crysta-Apex S): PASS/FAIL result, per-feature deviation table,
     pass-rate summary.
-  - **robot** (FANUC cell, Panasonic welding): mode/program/cycle/payload/reach, J1–J6
-    joint grid, throughput summary.
+  - **robot** (FANUC cell): mode/program/cycle/payload/reach, J1–J6
+    joint grid, throughput summary. (The MV1200S wire-EDM is a robot-kind node
+    too, but renders the dedicated EDM panel: job/material/program + X/Y/Z/U/V axes.)
   - **press** (TruBend 5170): tonnage bar, program/part/angle/bends, output summary.
   - **pack** (Packaging): throughput bar, seal temp/jam rate, progress donut.
   - **amr** (PUDU AMR T300): mission/speed/payload/distance, battery bar, activity summary.
